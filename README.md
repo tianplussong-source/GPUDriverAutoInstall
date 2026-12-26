@@ -2,8 +2,8 @@
 
 Windows 原生显卡驱动自动识别、选型、复制与静默安装工具，带图形界面与命令行接口。
 
-- **版本**：`v1.0.0.20261226`（版本号末段即构建日期 `2026-12-26`）
-- **平台**：Windows x64，依赖 .NET Framework 4.x（使用系统自带 `csc.exe` 编译，无需额外安装包）
+- **版本**：`v1.0.1.20261226`（版本号末段即构建日期 `2026-12-26`；编译产物文件名自动带版本号）
+- **平台**：Windows x64，WPF on .NET Framework 4.8（使用系统自带 `csc.exe` 编译，无需额外安装包或第三方 DLL）
 - **权限**：程序清单声明 `requireAdministrator`，启动即请求管理员权限，安装时不再二次提权
 
 ## 主要功能
@@ -21,21 +21,24 @@ Windows 原生显卡驱动自动识别、选型、复制与静默安装工具，
 
 | 文件 | 说明 |
 | --- | --- |
-| `GPUDriverAutoInstallGUI.exe` | 可执行程序（已嵌入图标与管理员清单） |
+| `GPUDriverAutoInstallGUI_v1.0.1.20261226.exe` | 可执行程序（已嵌入图标与管理员清单；文件名随源码版本号自动生成） |
 | `GPUDriverAutoInstall.ini` | 配置文件：共享目录、本机目录、日志、超时重试、静默参数、Intel 版本分界 |
 | `GPUDeviceNames.txt` | 离线 PCI 设备名称库（`VEN:DEV=名称`，可按需增补） |
-| `GPUDriverAutoInstallGUI.cs` | 界面与命令行入口源码 |
+| `GPUDriverAutoInstallGUI.cs` | WPF 界面与程序入口源码（纯 C# 构建可视化树，无 XAML 编译任务） |
+| `GPUDriverAutoInstall.Cli.cs` | 共享命令行实现（`copy` / `install` / `help`） |
 | `GPUDriverAutoInstall.Core.cs` | 核心检测、选型、复制、安装与日志逻辑 |
 | `GPUDriverAutoInstall.ico` | 多尺寸应用图标 |
 | `GPUDriverAutoInstall.manifest` | `requireAdministrator` 管理员清单 |
-| `build_gui.bat` | 手动编译脚本（仅依赖上述两个 `.cs` 与 ico/manifest） |
+| `build_gui.bat` | 手动编译脚本（引用系统 WPF 程序集，无需 NuGet） |
 | `README.md` | 本文档 |
+
+> 界面基于 WPF（WindowsBase / PresentationCore / PresentationFramework / System.Xaml），文件夹浏览对话框复用系统 `System.Windows.Forms.FolderBrowserDialog`，因此不引入任何第三方依赖；程序为控制台子系统，批处理调用 `copy` / `install` 时会阻塞等待并返回退出码。
 
 ## 快速使用
 
 ### 图形界面
 
-1. 将 `GPUDriverAutoInstallGUI.exe`、`GPUDriverAutoInstall.ini`、`GPUDeviceNames.txt` 放在同一目录。
+1. 将 `GPUDriverAutoInstallGUI_v1.0.1.20261226.exe`、`GPUDriverAutoInstall.ini`、`GPUDeviceNames.txt` 放在同一目录。
 2. 双击运行，UAC 确认后即可获得管理员权限。
 3. 在「配置设置」中确认共享目录（默认 `\\gjs\技术共享文件夹\_Drivers\GPU`）与本机 Drivers 目录，也可点击「浏览」修改。
 4. 回到「检测与安装」页，程序自动检测显卡并列出方案；点击「开始安装」「仅复制驱动」或「仅安装驱动」。
@@ -45,13 +48,14 @@ Windows 原生显卡驱动自动识别、选型、复制与静默安装工具，
 在已提权的命令提示符中调用（会等待执行结束）：
 
 ```bat
-GPUDriverAutoInstallGUI.exe copy                     :: 仅复制驱动到本机 Drivers
-GPUDriverAutoInstallGUI.exe install                  :: 仅安装本机 Drivers 中匹配的驱动
-GPUDriverAutoInstallGUI.exe copy --dry-run           :: 只输出检测与选型计划
-GPUDriverAutoInstallGUI.exe copy --share "\\server\share\GPU" --local "D:\Drivers"
-GPUDriverAutoInstallGUI.exe install --elevate        :: 非管理员时自动 UAC 提权
-GPUDriverAutoInstallGUI.exe install --no-upload-log  :: 不同步日志到共享目录
-GPUDriverAutoInstallGUI.exe help
+set "EXE=GPUDriverAutoInstallGUI_v1.0.1.20261226.exe"
+"%EXE%" copy                     :: 仅复制驱动到本机 Drivers
+"%EXE%" install                  :: 仅安装本机 Drivers 中匹配的驱动
+"%EXE%" copy --dry-run           :: 只输出检测与选型计划
+"%EXE%" copy --share "\\server\share\GPU" --local "D:\Drivers"
+"%EXE%" install --elevate        :: 非管理员时自动 UAC 提权
+"%EXE%" install --no-upload-log  :: 不同步日志到共享目录
+"%EXE%" help
 ```
 
 选项：`--share <路径>`、`--local <目录>`、`--dry-run`、`--elevate`、`--no-upload-log`。
@@ -91,7 +95,7 @@ Intel=-o -s -f --outputFullLog --terminateProcesses
 
 ## 重新编译
 
-自动编译已关闭，修改源码后双击 `build_gui.bat`（或执行 `build_gui.bat --auto` 无暂停）即可重新生成 `GPUDriverAutoInstallGUI.exe`。脚本调用 `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`，参数为 `/platform:x64 /target:exe`，并嵌入图标与管理员清单。
+自动编译已关闭，修改源码后双击 `build_gui.bat`（或执行 `build_gui.bat --auto` 无暂停）即可重新编译。脚本自动从 `GPUDriverAutoInstallGUI.cs` 的 `Version` 常量读取版本号，生成 `GPUDriverAutoInstallGUI_v<版本号>.exe`；以后只需改源码中的 `Version`，产物文件名与界面/命令行显示的版本会自动同步。脚本调用 `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`，参数为 `/platform:x64 /target:exe`，引用系统自带的 WPF 程序集（`WindowsBase.dll`、`PresentationCore.dll`、`PresentationFramework.dll`、`System.Xaml.dll`），并嵌入图标与管理员清单。
 
 ## 注意事项
 
