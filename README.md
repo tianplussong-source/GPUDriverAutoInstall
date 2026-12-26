@@ -95,7 +95,7 @@ Intel=-o -s -f --outputFullLog --terminateProcesses
 
 ## 重新编译
 
-自动编译已关闭，修改源码后双击 `build_gui.bat`（或执行 `build_gui.bat --auto` 无暂停）即可重新编译。脚本自动从 `GPUDriverAutoInstallGUI.cs` 的 `Version` 常量读取版本号，生成 `GPUDriverAutoInstallGUI_v<版本号>.exe`；以后只需改源码中的 `Version`，产物文件名与界面/命令行显示的版本会自动同步。脚本调用 `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`，参数为 `/platform:x64 /target:exe`，引用系统自带的 WPF 程序集（`WindowsBase.dll`、`PresentationCore.dll`、`PresentationFramework.dll`、`System.Xaml.dll`），并嵌入图标与管理员清单。
+本程序不含自动编译监听或后台任务，仅在手动双击 `build_gui.bat` 时编译。修改源码后双击 `build_gui.bat` 即可重新编译。脚本自动从 `GPUDriverAutoInstallGUI.cs` 的 `Version` 常量读取版本号，生成 `GPUDriverAutoInstallGUI_v<版本号>.exe`；以后只需改源码中的 `Version`，产物文件名与界面/命令行显示的版本会自动同步。脚本调用 `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`，参数为 `/platform:x64 /target:exe`，引用系统自带的 WPF 程序集（`WindowsBase.dll`、`PresentationCore.dll`、`PresentationFramework.dll`、`System.Xaml.dll`），并嵌入图标与管理员清单。
 
 ## 注意事项
 
