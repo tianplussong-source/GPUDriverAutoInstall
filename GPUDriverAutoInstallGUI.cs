@@ -108,7 +108,6 @@ namespace GPUDriverAutoInstall
         private static readonly Brush CHeader = B(27, 54, 93);
         private static readonly Brush CHeaderLine = B(58, 95, 145);
         private static readonly Brush CAccent = B(37, 99, 235);
-        private static readonly Brush CAccentSoft = B(219, 234, 254);
         private static readonly Brush CBg = B(241, 245, 249);
         private static readonly Brush CCard = Brushes.White;
         private static readonly Brush CSubtle = B(248, 250, 252);
@@ -117,6 +116,10 @@ namespace GPUDriverAutoInstall
         private static readonly Brush CBorder = B(226, 232, 240);
         private static readonly Brush CDangerBg = B(254, 242, 242);
         private static readonly Brush CDanger = B(220, 38, 38);
+        private static readonly Brush CWarnBg = B(255, 244, 214);
+        private static readonly Brush CWarnBorder = B(217, 119, 6);
+        private static readonly Brush CWarnText = B(146, 64, 14);
+        private static readonly Brush CWarnSub = B(120, 53, 15);
         private static readonly Brush CPill = B(38, 71, 114);
         private static readonly FontFamily FF = new FontFamily("Microsoft YaHei UI");
         private static readonly FontFamily FMono = new FontFamily("Consolas");
@@ -136,7 +139,7 @@ namespace GPUDriverAutoInstall
         private ListView _lvGpu, _lvShare, _lvLocal;
         private TextBlock _lblEmptyGpu, _lblEmptyShare, _lblEmptyLocal, _lblEmptyPlan;
         private StackPanel _panelPlan;
-        private TextBlock _lblPlanCount, _lblSharePath, _lblLocalPath, _lblAuto;
+        private TextBlock _lblPlanCount, _lblSharePath, _lblLocalPath, _lblAuto, _lblAutoSub;
         private Border _autoBanner;
         private TextBox _rtbLive, _rtbLog;
         private readonly List<PlanChoice> _planChoices = new List<PlanChoice>();
@@ -161,7 +164,6 @@ namespace GPUDriverAutoInstall
         private List<DriverCandidate> _selected = new List<DriverCandidate>();
         private bool _shareAvailable, _buildingPlan, _autoArmed, _autoInitialized;
         private DateTime _autoDeadline;
-        private Point _lastMouse;
         private string _runMode = "Full";
         private int _lastLoggedPct = -1;
 
@@ -252,10 +254,7 @@ namespace GPUDriverAutoInstall
             LoadConfigToForm();
             _autoTimer.Interval = TimeSpan.FromMilliseconds(100);
             _autoTimer.Tick += delegate { AutoTimer_Tick(); };
-            PreviewMouseMove += delegate(object s, MouseEventArgs e) { CheckMouseMove(e.GetPosition(this)); };
-            PreviewMouseDown += delegate { CancelAutoStart("检测到鼠标操作"); };
             PreviewKeyDown += delegate { CancelAutoStart("检测到键盘操作"); };
-            PreviewMouseWheel += delegate { CancelAutoStart("检测到滚轮操作"); };
             Loaded += delegate { RefreshData(); };
             Closing += delegate
             {
@@ -466,6 +465,7 @@ namespace GPUDriverAutoInstall
             Grid root = new Grid();
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(72) });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(44) });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(42) });
 
@@ -478,11 +478,11 @@ namespace GPUDriverAutoInstall
             root.Children.Add(nav);
 
             Grid pages = BuildPages();
-            Grid.SetRow(pages, 2);
+            Grid.SetRow(pages, 3);
             root.Children.Add(pages);
 
             Border statusBar = BuildStatusBar();
-            Grid.SetRow(statusBar, 3);
+            Grid.SetRow(statusBar, 4);
             root.Children.Add(statusBar);
 
             Content = root;
@@ -1548,12 +1548,57 @@ namespace GPUDriverAutoInstall
             {
                 _autoBanner = new Border
                 {
-                    Background = CAccentSoft, BorderBrush = CAccent, BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(5), Padding = new Thickness(10, 6, 10, 6),
-                    Margin = new Thickness(10, 8, 10, 0), HorizontalAlignment = HorizontalAlignment.Stretch
+                    Background = CWarnBg, BorderBrush = CWarnBorder, BorderThickness = new Thickness(2),
+                    CornerRadius = new CornerRadius(7), Padding = new Thickness(14, 10, 14, 10),
+                    Margin = new Thickness(12, 8, 12, 0), HorizontalAlignment = HorizontalAlignment.Stretch,
+                    VerticalAlignment = VerticalAlignment.Top
                 };
-                _lblAuto = Tb("", 11.5, CAccent, true);
-                _autoBanner.Child = _lblAuto;
+                Grid bannerGrid = new Grid();
+                bannerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                bannerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                bannerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                Border icon = new Border
+                {
+                    Width = 36, Height = 36, CornerRadius = new CornerRadius(18),
+                    Background = CWarnBorder, VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 12, 0)
+                };
+                icon.Child = new TextBlock
+                {
+                    Text = "!", Foreground = Brushes.White, FontSize = 20, FontWeight = FontWeights.Bold,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+                };
+                Grid.SetColumn(icon, 0);
+                bannerGrid.Children.Add(icon);
+
+                StackPanel texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                _lblAuto = Tb("", 15.5, CWarnText, true);
+                _lblAuto.TextWrapping = TextWrapping.Wrap;
+                _lblAutoSub = Tb("", 12.5, CWarnSub, false);
+                _lblAutoSub.TextWrapping = TextWrapping.Wrap;
+                _lblAutoSub.Margin = new Thickness(0, 3, 0, 0);
+                texts.Children.Add(_lblAuto);
+                texts.Children.Add(_lblAutoSub);
+                Grid.SetColumn(texts, 1);
+                bannerGrid.Children.Add(texts);
+
+                Button cancel = new Button
+                {
+                    Content = "取消",
+                    MinWidth = 92, MinHeight = 36, Padding = new Thickness(20, 7, 20, 7),
+                    FontFamily = FF, FontSize = 13.5, FontWeight = FontWeights.Bold,
+                    Foreground = Brushes.White, Background = CDanger,
+                    BorderBrush = B(153, 27, 27), BorderThickness = new Thickness(1),
+                    Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(16, 0, 0, 0),
+                    ToolTip = "取消本次自动运行，不执行安装"
+                };
+                cancel.Click += delegate { CancelAutoStart("用户点击取消"); };
+                Grid.SetColumn(cancel, 2);
+                bannerGrid.Children.Add(cancel);
+
+                _autoBanner.Child = bannerGrid;
                 Grid root = Content as Grid;
                 Grid.SetRow(_autoBanner, 2);
                 root.Children.Add(_autoBanner);
@@ -1578,8 +1623,8 @@ namespace GPUDriverAutoInstall
                 return;
             }
             _lblAuto.Text = string.Format(CultureInfo.InvariantCulture,
-                "{0:0.0} 秒后无操作将自动开始安装已勾选的 {1} 个驱动（移动鼠标、按键或点击任意位置即取消）",
-                left, _selected.Count);
+                "{0:0.0} 秒后自动开始安装已勾选的 {1} 个驱动", left, _selected.Count);
+            _lblAutoSub.Text = "倒计时结束后将自动执行复制并安装，无需操作；如不希望安装，请点击右侧「取消」按钮（按任意键也可取消）。";
         }
 
         private void CancelAutoStart(string reason)
@@ -1600,14 +1645,6 @@ namespace GPUDriverAutoInstall
                 return;
             }
             StartInstall(true);
-        }
-
-        private void CheckMouseMove(Point pt)
-        {
-            if (_lastMouse != new Point(0, 0) && _autoArmed &&
-                (Math.Abs(pt.X - _lastMouse.X) > 4 || Math.Abs(pt.Y - _lastMouse.Y) > 4))
-                CancelAutoStart("检测到鼠标移动");
-            _lastMouse = pt;
         }
 
         // ------------------------------ Actions -------------------------------
