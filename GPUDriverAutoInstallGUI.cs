@@ -134,6 +134,7 @@ namespace GPUDriverAutoInstall
     internal sealed class MainWpfWindow : Window
     {
         private const string Version = "1.0.2.20261229";
+        private const int AutoStartSeconds = 5;
         private readonly string _configPath;
         private readonly bool _autoRun;
         private readonly bool _startMinimized;
@@ -1675,7 +1676,7 @@ namespace GPUDriverAutoInstall
                 root.Children.Add(_autoBanner);
             }
             _autoArmed = true;
-            _autoDeadline = DateTime.UtcNow.AddSeconds(3);
+            _autoDeadline = DateTime.UtcNow.AddSeconds(AutoStartSeconds);
             _autoBanner.Visibility = Visibility.Visible;
             _autoTimer.Start();
             AutoTimer_Tick();
