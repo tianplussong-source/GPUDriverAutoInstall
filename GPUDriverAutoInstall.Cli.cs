@@ -145,7 +145,7 @@ namespace GPUDriverAutoInstall
         private static void PrintUsage()
         {
             string exe = Path.GetFileName(Assembly.GetExecutingAssembly().Location);
-            Console.WriteLine("GPU 驱动自动安装程序 v" + CliVersion + " - 命令行用法");
+            Console.WriteLine("显卡驱动安装助手 v" + CliVersion + " - 命令行用法");
             Console.WriteLine();
             Console.WriteLine("  " + exe + "                       启动图形界面");
             Console.WriteLine("  " + exe + " copy [选项]           仅复制：打开主界面展示进度，从共享目录复制匹配的最新兼容驱动到本机 Drivers 文件夹（不安装）");

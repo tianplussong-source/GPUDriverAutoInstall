@@ -238,7 +238,7 @@ namespace GPUDriverAutoInstall
             if (CliCommands.TryParse(args, out parsedCli) && CliCommands.IsWindowMode(parsedCli))
                 _cli = parsedCli;
 
-            Title = "GPU 驱动自动安装程序";
+            Title = "显卡驱动安装助手";
             Width = Math.Min(1480, Math.Max(1120, SystemParameters.WorkArea.Width - 120));
             Height = Math.Min(940, Math.Max(760, SystemParameters.WorkArea.Height - 80));
             MinWidth = 1024;
@@ -510,7 +510,7 @@ namespace GPUDriverAutoInstall
             left.Children.Add(badge);
 
             StackPanel titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            titles.Children.Add(Tb("GPU 驱动自动安装程序", 20, Brushes.White, true));
+            titles.Children.Add(Tb("显卡驱动安装助手", 20, Brushes.White, true));
             titles.Children.Add(Tb("自动识别显卡 · 选择共享目录最新兼容驱动 · 静默安装    v" + Version, 11.3, B(191, 210, 235)));
             left.Children.Add(titles);
             g.Children.Add(left);
@@ -864,7 +864,7 @@ namespace GPUDriverAutoInstall
             Grid g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(240) });
             _lblStatus = Tb("就绪", 12, CText, true);
             _lblStatus.VerticalAlignment = VerticalAlignment.Center;
             _lblStatus.Margin = new Thickness(0, 0, 16, 0);
@@ -873,7 +873,14 @@ namespace GPUDriverAutoInstall
             _lblDetail.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(_lblDetail, 1);
             g.Children.Add(_lblDetail);
-            _progress = new ProgressBar { Height = 8, VerticalAlignment = VerticalAlignment.Center, Minimum = 0, Maximum = 100, Value = 0, Margin = new Thickness(12, 0, 0, 0) };
+            _progress = new ProgressBar
+            {
+                Height = 14, VerticalAlignment = VerticalAlignment.Center,
+                Minimum = 0, Maximum = 100, Value = 0,
+                Margin = new Thickness(16, 0, 2, 0),
+                Foreground = CAccent, Background = CSubtle,
+                BorderBrush = CBorder, BorderThickness = new Thickness(1)
+            };
             Grid.SetColumn(_progress, 2);
             g.Children.Add(_progress);
             bar.Child = g;
@@ -1822,7 +1829,7 @@ namespace GPUDriverAutoInstall
             _lastLoggedPct = -1;
 
             log("================================================================");
-            log("GPU 驱动自动安装程序 v" + Version + (_cli != null ? " [WPF 图形界面 · 命令行 " + _cli.Mode + "]" : " [WPF 图形界面]"));
+            log("显卡驱动安装助手 v" + Version + (_cli != null ? " [WPF 图形界面 · 命令行 " + _cli.Mode + "]" : " [WPF 图形界面]"));
             log("时间: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " | 管理员: " + InstallerCore.IsElevated());
             log("模式: " + (isLocalFile ? "单独安装本机驱动" : job.Mode == "CopyOnly" ? "仅复制驱动" : job.Mode == "InstallOnly" ? "仅安装驱动" : "复制并安装"));
             log("共享目录: " + cfg.SharePath);
