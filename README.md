@@ -114,5 +114,6 @@ Intel=-o -s -f --outputFullLog --terminateProcesses
 ## 注意事项
 
 - 仅复制驱动不会执行安装；仅安装驱动不会访问共享目录，适用于离线安装已复制好的包。
+- 「本机 Drivers 现有驱动」列表仅显示按厂商官方命名识别出的显卡驱动安装包，目录中的其他程序或非显卡驱动会被忽略；安装时严格按“③ 勾选安装项与选择版本”中已勾选的显卡执行，取消勾选后不会安装对应驱动。
 - 选型依据为共享目录中的驱动包文件名与版本，新增驱动包请遵循厂商官方命名（如 `gfx_win_*`、`14_win_*`、`arc_win_*`、`whql-amd-software-adrenalin-edition-*-win11-a.exe` / `-win11-b.exe` / `-vega-polaris.exe`、`621.47-desktop-win10-win11-64bit-international-dch-whql.exe`）。
 - 安装由各厂商官方静默安装程序完成，部分驱动可能要求重启；返回相应退出码时程序会提示择机重启。

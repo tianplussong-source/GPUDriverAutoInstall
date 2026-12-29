@@ -1159,21 +1159,6 @@ namespace GPUDriverAutoInstall
             return "";
         }
 
-        private static string GuessFamilyKey(string fileName)
-        {
-            if (fileName.IndexOf("gfx_win", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                fileName.IndexOf("intel", StringComparison.OrdinalIgnoreCase) >= 0) return "Intel";
-            if (fileName.IndexOf("6500", StringComparison.OrdinalIgnoreCase) >= 0) return "AMD_6500XT";
-            if (fileName.IndexOf("vega", StringComparison.OrdinalIgnoreCase) >= 0) return "AMD_Vega";
-            if (fileName.IndexOf("-win11-b", StringComparison.OrdinalIgnoreCase) >= 0) return "AMD_B";
-            if (fileName.IndexOf("-win11-a", StringComparison.OrdinalIgnoreCase) >= 0) return "AMD_A";
-            if (fileName.IndexOf("amd", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                fileName.IndexOf("adrenalin", StringComparison.OrdinalIgnoreCase) >= 0) return "AMD_A";
-            if (Regex.IsMatch(fileName, @"^\d{3}\.\d{2}-desktop", RegexOptions.IgnoreCase) ||
-                fileName.IndexOf("nvidia", StringComparison.OrdinalIgnoreCase) >= 0) return "Nvidia";
-            return "";
-        }
-
         private void PopulateLocalDrivers()
         {
             AppConfig cfg = LoadEffectiveConfig();
@@ -1188,26 +1173,18 @@ namespace GPUDriverAutoInstall
                 foreach (string path in files)
                 {
                     FileInfo fi = new FileInfo(path);
-                    DriverCandidate match = _candidates.FirstOrDefault(
-                        x => x.FileName.Equals(fi.Name, StringComparison.OrdinalIgnoreCase));
-                    DriverCandidate local = match != null ? match.Clone() : new DriverCandidate();
-                    if (match == null)
-                    {
-                        local.FileName = fi.Name;
-                        local.FullPath = path;
-                        local.Size = fi.Length;
-                        local.LastWriteUtc = fi.LastWriteTimeUtc;
-                        string guessed = GuessFamilyKey(fi.Name);
-                        local.Family = guessed;
-                        local.Label = string.IsNullOrEmpty(guessed) ? "本地驱动" : guessed;
-                        local.VersionText = "-";
-                    }
+                    // 仅保留能按厂商官方命名规则识别出的显卡驱动安装包，过滤目录中的其他程序/驱动文件
+                    DriverCandidate local = InstallerCore.ParseCandidate(fi.Name, path, cfg);
+                    if (local == null) continue;
+                    local.FullPath = path;
+                    local.Size = fi.Length;
+                    local.LastWriteUtc = fi.LastWriteTimeUtc;
                     local.Args = ArgsForFamily(cfg, local.Family);
                     _localDrivers.Add(local);
                     rows.Add(new LocalRow
                     {
                         FileName = local.FileName,
-                        Size = (local.Size / (1024.0 * 1024.0)).ToString("0", CultureInfo.InvariantCulture),
+                        Size = (fi.Length / (1024.0 * 1024.0)).ToString("0", CultureInfo.InvariantCulture),
                         Modified = fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm")
                     });
                 }
@@ -1474,6 +1451,7 @@ namespace GPUDriverAutoInstall
             chk.IsChecked = best != null;
             cmb.IsEnabled = choice.Options.Count > 0;
             chk.Checked += delegate { OnPlanChanged(choice); };
+            chk.Unchecked += delegate { OnPlanChanged(choice); };
             cmb.SelectionChanged += delegate { OnPlanChanged(choice); };
             OnPlanChanged(choice);
             row.Child = grid;
@@ -1744,7 +1722,7 @@ namespace GPUDriverAutoInstall
             }
             if (_selected.Count == 0)
             {
-                MessageBox.Show(this, "当前没有可安装的驱动方案，请先刷新检测。", "无可安装项", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, "请先勾选要安装的驱动。", "未勾选驱动", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             if (!InstallerCore.IsElevated())

@@ -1035,7 +1035,7 @@ namespace GPUDriverAutoInstall
             return result;
         }
 
-        private static DriverCandidate ParseCandidate(string name, string fullPath, AppConfig cfg)
+        public static DriverCandidate ParseCandidate(string name, string fullPath, AppConfig cfg)
         {
             string family = null, label = null, versionText = null;
             Match m;
