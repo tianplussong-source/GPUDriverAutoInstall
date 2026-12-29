@@ -2,7 +2,7 @@
 
 Windows 原生显卡驱动自动识别、选型、复制与静默安装工具，带图形界面与命令行接口。
 
-- **版本**：`v1.0.1.20261226`（版本号末段即构建日期 `2026-12-26`；编译产物文件名自动带版本号）
+- **版本**：`v1.0.2.20261229`（版本号末段即构建日期 `2026-12-29`；编译产物文件名自动带版本号）
 - **平台**：Windows x64，WPF on .NET Framework 4.8（使用系统自带 `csc.exe` 编译，无需额外安装包或第三方 DLL）
 - **权限**：程序清单声明 `requireAdministrator`，启动即请求管理员权限，安装时不再二次提权
 
@@ -21,7 +21,7 @@ Windows 原生显卡驱动自动识别、选型、复制与静默安装工具，
 
 | 文件 | 说明 |
 | --- | --- |
-| `GPUDriverAutoInstallGUI_v1.0.1.20261226.exe` | 可执行程序（已嵌入图标与管理员清单；文件名随源码版本号自动生成） |
+| `GPUDriverAutoInstallGUI_v1.0.2.20261229.exe` | 可执行程序（已嵌入图标与管理员清单；文件名随源码版本号自动生成） |
 | `GPUDriverAutoInstall.ini` | 配置文件：共享目录、本机目录、日志、超时重试、静默参数、Intel 版本分界 |
 | `GPUDeviceNames.txt` | 离线 PCI 设备名称库（`VEN:DEV=名称`，可按需增补） |
 | `GPUDriverAutoInstallGUI.cs` | WPF 界面与程序入口源码（纯 C# 构建可视化树，无 XAML 编译任务） |
@@ -38,7 +38,7 @@ Windows 原生显卡驱动自动识别、选型、复制与静默安装工具，
 
 ### 图形界面
 
-1. 将 `GPUDriverAutoInstallGUI_v1.0.1.20261226.exe`、`GPUDriverAutoInstall.ini`、`GPUDeviceNames.txt` 放在同一目录。
+1. 将 `GPUDriverAutoInstallGUI_v1.0.2.20261229.exe`、`GPUDriverAutoInstall.ini`、`GPUDeviceNames.txt` 放在同一目录。
 2. 双击运行，UAC 确认后即可获得管理员权限。
 3. 在「配置设置」中确认共享目录（默认 `\\gjs\技术共享文件夹\_Drivers\GPU`）与本机 Drivers 目录，也可点击「浏览」修改。
 4. 回到「检测与安装」页，程序自动检测显卡并列出方案；点击「开始安装」「仅复制驱动」或「仅安装驱动」。
@@ -48,7 +48,7 @@ Windows 原生显卡驱动自动识别、选型、复制与静默安装工具，
 在已提权的命令提示符中调用（会等待执行结束）：
 
 ```bat
-set "EXE=GPUDriverAutoInstallGUI_v1.0.1.20261226.exe"
+set "EXE=GPUDriverAutoInstallGUI_v1.0.2.20261229.exe"
 "%EXE%" copy                     :: 打开主界面展示进度，仅复制驱动到本机 Drivers
 "%EXE%" install                  :: 打开主界面展示进度，仅安装本机 Drivers 中匹配的驱动
 "%EXE%" copy --dry-run           :: 打开主界面展示检测与选型计划，不实际复制

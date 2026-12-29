@@ -15,7 +15,7 @@ namespace GPUDriverAutoInstall
     //   GPUDriverAutoInstallGUI.exe help     - console-only usage text
     internal static class CliCommands
     {
-        private const string CliVersion = "1.0.1.20261226";
+        private const string CliVersion = "1.0.2.20261229";
         private const int AttachParentProcess = -1;
 
         [DllImport("kernel32.dll", SetLastError = true)]

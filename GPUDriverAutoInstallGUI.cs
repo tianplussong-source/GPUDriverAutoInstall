@@ -95,7 +95,7 @@ namespace GPUDriverAutoInstall
 
     internal sealed class MainWpfWindow : Window
     {
-        private const string Version = "1.0.1.20261226";
+        private const string Version = "1.0.2.20261229";
         private readonly string _configPath;
         private readonly bool _autoRun;
         private readonly CliCommands.Options _cli;
