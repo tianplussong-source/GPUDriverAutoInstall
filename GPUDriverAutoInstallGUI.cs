@@ -28,13 +28,51 @@ namespace GPUDriverAutoInstall
     internal static class WpfProgram
     {
         [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool AttachConsole(uint dwProcessId);
+        [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool FreeConsole();
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern IntPtr GetConsoleWindow();
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern uint GetConsoleProcessList(uint[] processList, uint processCount);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr GetStdHandle(uint nStdHandle);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint GetFileType(IntPtr hFile);
         [DllImport("user32.dll")]
         private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        private const uint StdOutputHandle = 0xFFFFFFF5;
+        private const uint AttachParentProcess = 0xFFFFFFFF;
+        private const uint FileTypeDisk = 0x0001;
+        private const uint FileTypePipe = 0x0003;
+        private static readonly IntPtr InvalidHandleValue = new IntPtr(-1);
+
+        // 无参数启动时判断是否来自命令行/脚本宿主，避免双击启动时误判
+        internal static bool LooksLikeCommandLineLaunch()
+        {
+            try
+            {
+                if (AttachConsole(AttachParentProcess))
+                {
+                    try { return true; }
+                    finally { FreeConsole(); }
+                }
+            }
+            catch { }
+
+            try
+            {
+                IntPtr hOut = GetStdHandle(StdOutputHandle);
+                if (hOut != IntPtr.Zero && hOut != InvalidHandleValue)
+                {
+                    uint type = GetFileType(hOut);
+                    if (type == FileTypePipe || type == FileTypeDisk) return true;
+                }
+            }
+            catch { }
+            return false;
+        }
 
         private static void HideOwnedConsoleIfAny()
         {
@@ -98,6 +136,7 @@ namespace GPUDriverAutoInstall
         private const string Version = "1.0.2.20261229";
         private readonly string _configPath;
         private readonly bool _autoRun;
+        private readonly bool _startMinimized;
         private readonly CliCommands.Options _cli;
         private bool _cliStarted, _cliFinished;
         private int _cliExitCode;
@@ -238,12 +277,13 @@ namespace GPUDriverAutoInstall
             if (CliCommands.TryParse(args, out parsedCli) && CliCommands.IsWindowMode(parsedCli))
                 _cli = parsedCli;
 
-            if (IsCliMode)
+            // 与 MSDriverAutoInstall 一致：命令行调用（带参数或来自控制台/重定向宿主）时
+            // 主窗口最小化且不激活，可从任务栏还原查看进度；双击启动保持正常显示
+            _startMinimized = IsCliMode || (args != null && args.Length > 0) || WpfProgram.LooksLikeCommandLineLaunch();
+            if (_startMinimized)
             {
-                // 命令行调用：最小化启动且不激活，避免弹出前台窗口或抢占用户焦点
                 WindowState = WindowState.Minimized;
                 ShowActivated = false;
-                ShowInTaskbar = false;
             }
 
             Title = "显卡驱动安装助手";
@@ -279,7 +319,7 @@ namespace GPUDriverAutoInstall
         protected override void OnSourceInitialized(EventArgs e)
         {
             base.OnSourceInitialized(e);
-            if (!IsCliMode) return;
+            if (!_startMinimized) return;
             try
             {
                 IntPtr h = new WindowInteropHelper(this).Handle;
