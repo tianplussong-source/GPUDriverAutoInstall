@@ -36,17 +36,8 @@ namespace GPUDriverAutoInstall
         [DllImport("user32.dll")]
         private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
-        [STAThread]
-        private static int Main(string[] args)
+        private static void HideOwnedConsoleIfAny()
         {
-            CliCommands.Options cli;
-            if (CliCommands.TryParse(args, out cli))
-            {
-                int code = CliCommands.Run(cli);
-                try { Console.Out.Flush(); Console.Error.Flush(); } catch { }
-                return code;
-            }
-
             try
             {
                 uint[] list = new uint[8];
@@ -59,12 +50,45 @@ namespace GPUDriverAutoInstall
                 }
             }
             catch { }
+        }
 
-            Application app = new Application();
-            app.ShutdownMode = ShutdownMode.OnMainWindowClose;
-            MainWpfWindow win = new MainWpfWindow(args);
-            app.MainWindow = win;
-            app.Run(win);
+        [STAThread]
+        private static int Main(string[] args)
+        {
+            CliCommands.Options cli;
+            if (CliCommands.TryParse(args, out cli))
+            {
+                // help / 参数错误：纯终端输出，不打开界面
+                if (!CliCommands.IsWindowMode(cli))
+                {
+                    int code = CliCommands.Run(cli);
+                    try { Console.Out.Flush(); Console.Error.Flush(); } catch { }
+                    return code;
+                }
+
+                // copy / install：复用正常主界面展示进度（与手动操作一致）
+                CliCommands.AttachParentConsole();
+                if (cli.Mode == "install" && cli.Elevate && !cli.DryRun && !InstallerCore.IsElevated())
+                    return CliCommands.ElevateWindow(cli);
+
+                HideOwnedConsoleIfAny();
+
+                Application app = new Application();
+                app.ShutdownMode = ShutdownMode.OnMainWindowClose;
+                MainWpfWindow win = new MainWpfWindow(args);
+                app.MainWindow = win;
+                app.Run(win);
+                try { Console.Out.Flush(); Console.Error.Flush(); } catch { }
+                return win.CliExitCode;
+            }
+
+            HideOwnedConsoleIfAny();
+
+            Application app2 = new Application();
+            app2.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            MainWpfWindow win2 = new MainWpfWindow(args);
+            app2.MainWindow = win2;
+            app2.Run(win2);
             return 0;
         }
     }
@@ -74,6 +98,12 @@ namespace GPUDriverAutoInstall
         private const string Version = "1.0.1.20261226";
         private readonly string _configPath;
         private readonly bool _autoRun;
+        private readonly CliCommands.Options _cli;
+        private bool _cliStarted, _cliFinished;
+        private int _cliExitCode;
+
+        internal int CliExitCode { get { return _cliExitCode; } }
+        private bool IsCliMode { get { return _cli != null; } }
 
         private static readonly Brush CHeader = B(27, 54, 93);
         private static readonly Brush CHeaderLine = B(58, 95, 145);
@@ -202,6 +232,9 @@ namespace GPUDriverAutoInstall
         {
             _configPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "GPUDriverAutoInstall.ini");
             _autoRun = args != null && args.Any(a => a.Equals("/auto", StringComparison.OrdinalIgnoreCase));
+            CliCommands.Options parsedCli;
+            if (CliCommands.TryParse(args, out parsedCli) && CliCommands.IsWindowMode(parsedCli))
+                _cli = parsedCli;
 
             Title = "GPU 驱动自动安装程序";
             Width = Math.Min(1480, Math.Max(1120, SystemParameters.WorkArea.Width - 120));
@@ -224,7 +257,13 @@ namespace GPUDriverAutoInstall
             PreviewKeyDown += delegate { CancelAutoStart("检测到键盘操作"); };
             PreviewMouseWheel += delegate { CancelAutoStart("检测到滚轮操作"); };
             Loaded += delegate { RefreshData(); };
-            SetStatus("就绪", "正在检测显卡与共享目录...", false);
+            Closing += delegate
+            {
+                if (IsCliMode && !_cliFinished && _cliExitCode == 0) _cliExitCode = 1;
+            };
+            SetStatus("就绪", IsCliMode
+                ? "命令行 " + _cli.Mode + "：正在检测显卡与共享目录..."
+                : "正在检测显卡与共享目录...", false);
         }
 
         private void LoadAppIcon()
@@ -686,7 +725,7 @@ namespace GPUDriverAutoInstall
             {
                 try
                 {
-                    string dir = Environment.ExpandEnvironmentVariables(AppConfig.Load(_configPath).LocalDir);
+                    string dir = Environment.ExpandEnvironmentVariables(LoadEffectiveConfig().LocalDir);
                     if (Directory.Exists(dir)) Process.Start(dir);
                 }
                 catch { }
@@ -854,6 +893,10 @@ namespace GPUDriverAutoInstall
 
         private void AppendLogText(string line)
         {
+            if (IsCliMode)
+            {
+                try { Console.WriteLine(line); } catch { }
+            }
             RunOnUi(delegate
             {
                 _rtbLive.AppendText(line + Environment.NewLine);
@@ -877,9 +920,22 @@ namespace GPUDriverAutoInstall
             SetPill(_lblShareState, "共享目录: " + (_shareAvailable ? "已连接" : "待检测/不可访问"));
         }
 
-        private void LoadConfigToForm()
+        // 命令行调用时临时应用 --share / --local / --no-upload-log 覆盖，界面与手动打开一致
+        private AppConfig LoadEffectiveConfig()
         {
             AppConfig cfg = AppConfig.Load(_configPath);
+            if (_cli != null)
+            {
+                if (!string.IsNullOrEmpty(_cli.SharePath)) cfg.SharePath = _cli.SharePath;
+                if (!string.IsNullOrEmpty(_cli.LocalDir)) cfg.LocalDir = _cli.LocalDir;
+                if (_cli.NoUploadLog) cfg.UploadLog = false;
+            }
+            return cfg;
+        }
+
+        private void LoadConfigToForm()
+        {
+            AppConfig cfg = LoadEffectiveConfig();
             _txtShare.Text = cfg.SharePath;
             _txtLocal.Text = cfg.LocalDir;
             _txtRemoteLog.Text = cfg.RemoteLog;
@@ -995,7 +1051,7 @@ namespace GPUDriverAutoInstall
         private void RefreshData()
         {
             if (_installWorker.IsBusy || _scanWorker.IsBusy) return;
-            AppConfig cfg = AppConfig.Load(_configPath);
+            AppConfig cfg = LoadEffectiveConfig();
             _lblSharePath.Text = "共享路径: " + Environment.ExpandEnvironmentVariables(cfg.SharePath);
             SetStatus("检测中...", "正在读取共享目录与本机显卡信息", false);
             UpdateActionButtons();
@@ -1005,7 +1061,7 @@ namespace GPUDriverAutoInstall
 
         private void ScanWorker_DoWork(object sender, DoWorkEventArgs e)
         {
-            AppConfig cfg = AppConfig.Load(_configPath);
+            AppConfig cfg = LoadEffectiveConfig();
             string share = Environment.ExpandEnvironmentVariables(cfg.SharePath);
             bool ok = Directory.Exists(share);
             List<DriverCandidate> cands = ok ? InstallerCore.ScanShare(cfg) : new List<DriverCandidate>();
@@ -1023,6 +1079,11 @@ namespace GPUDriverAutoInstall
                 _shareAvailable = false;
                 UpdateHeaderFlags();
                 SetStatus("检测失败", e.Error.Message, true);
+                if (IsCliMode)
+                {
+                    FailCli(7, "检测失败: " + e.Error.Message);
+                    return;
+                }
                 MessageBox.Show(this, "检测失败: " + e.Error.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
@@ -1033,6 +1094,11 @@ namespace GPUDriverAutoInstall
             _selected = (List<DriverCandidate>)res[3];
             PopulateViews();
             UpdateHeaderFlags();
+            if (IsCliMode)
+            {
+                BeginCliRun();
+                return;
+            }
             if (!_autoInitialized)
             {
                 _autoInitialized = true;
@@ -1077,7 +1143,7 @@ namespace GPUDriverAutoInstall
             }
             _lvShare.ItemsSource = shareRows;
             _lblEmptyShare.Text = !_shareAvailable
-                ? "无法访问共享目录 " + Environment.ExpandEnvironmentVariables(AppConfig.Load(_configPath).SharePath) + "，请检查网络连接与共享权限。"
+                ? "无法访问共享目录 " + Environment.ExpandEnvironmentVariables(LoadEffectiveConfig().SharePath) + "，请检查网络连接与共享权限。"
                 : "共享目录中未找到可识别的驱动安装包（支持 NVIDIA / AMD / Intel 命名格式）。";
             SetEmpty(_lvShare, _lblEmptyShare, _candidates.Count == 0);
 
@@ -1110,7 +1176,7 @@ namespace GPUDriverAutoInstall
 
         private void PopulateLocalDrivers()
         {
-            AppConfig cfg = AppConfig.Load(_configPath);
+            AppConfig cfg = LoadEffectiveConfig();
             string dir = Environment.ExpandEnvironmentVariables(cfg.LocalDir);
             _lblLocalPath.Text = "本机目录: " + dir;
             _localDrivers.Clear();
@@ -1151,10 +1217,138 @@ namespace GPUDriverAutoInstall
             UpdateActionButtons();
         }
 
+        // --------------------------- CLI window mode ---------------------------
+
+        private static string NowStamp()
+        {
+            return "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] ";
+        }
+
+        private void FinishCliSoon(int code)
+        {
+            if (_cliFinished) return;
+            _cliFinished = true;
+            _cliExitCode = code;
+            try
+            {
+                Console.WriteLine(NowStamp() + (code == 0 ? "命令完成，退出码 0" : "命令失败，退出码 " + code) + "；窗口将自动关闭。");
+                Console.Out.Flush();
+            }
+            catch { }
+            DispatcherTimer closeTimer = new DispatcherTimer();
+            closeTimer.Interval = TimeSpan.FromMilliseconds(2500);
+            closeTimer.Tick += delegate
+            {
+                closeTimer.Stop();
+                Close();
+            };
+            closeTimer.Start();
+        }
+
+        private void FailCli(int code, string message)
+        {
+            AppendLogText(NowStamp() + "! " + message);
+            SetStatus("失败", message, true);
+            FinishCliSoon(code);
+        }
+
+        private void BeginCliRun()
+        {
+            if (_cli == null || _cliStarted) return;
+            _cliStarted = true;
+            try
+            {
+                AppConfig cfg = LoadEffectiveConfig();
+                string share = Environment.ExpandEnvironmentVariables(cfg.SharePath);
+                string localDir = Environment.ExpandEnvironmentVariables(cfg.LocalDir);
+                bool isCopy = _cli.Mode == "copy";
+                AppendLogText(NowStamp() + "命令行调用: " + (isCopy ? "copy（仅复制驱动）" : "install（仅安装驱动）") +
+                    (_cli.DryRun ? " [dry-run]" : "") + "，复用主界面展示进度");
+                AppendLogText(NowStamp() + "共享目录: " + share);
+                AppendLogText(NowStamp() + "本机目录: " + localDir);
+
+                if (!_shareAvailable)
+                {
+                    FailCli(5, "无法访问共享目录: " + share + "。请检查网络连接与共享权限。");
+                    return;
+                }
+                if (_gpus.Count == 0)
+                {
+                    FailCli(3, "未检测到受支持的 PCI 显卡。");
+                    return;
+                }
+                if (_selected.Count == 0)
+                {
+                    FailCli(6, "没有与当前显卡匹配的兼容驱动方案。");
+                    return;
+                }
+
+                AppendLogText(NowStamp() + "计划" + (isCopy ? "复制" : "安装") + "以下驱动:");
+                foreach (DriverCandidate c in _selected)
+                    AppendLogText(NowStamp() + "  " + c.Label + " v" + c.VersionText + " -> " + c.FileName + "  (" + FormatSizeMb(c.Size) + ")");
+
+                if (_cli.DryRun)
+                {
+                    _progress.IsIndeterminate = false;
+                    _progress.Value = 100;
+                    SetStatus("dry-run 完成", "仅显示检测与选型计划，未执行复制或安装", false);
+                    FinishCliSoon(0);
+                    return;
+                }
+
+                if (isCopy)
+                {
+                    _runMode = "CopyOnly";
+                    _cancelRequested = false;
+                    LockActions();
+                    _btnStop.IsEnabled = false;
+                    SetStatus("准备复制...", "正在从共享目录复制驱动包（命令行 copy）", false);
+                    _installWorker.RunWorkerAsync(new RunJob { Mode = "CopyOnly", Items = _selected.ToList() });
+                    return;
+                }
+
+                List<DriverCandidate> items = new List<DriverCandidate>();
+                List<string> missing = new List<string>();
+                foreach (DriverCandidate c in _selected)
+                {
+                    string localPath = Path.Combine(localDir, c.FileName);
+                    if (File.Exists(localPath))
+                    {
+                        DriverCandidate copy = c.Clone();
+                        copy.FullPath = localPath;
+                        if (string.IsNullOrEmpty(copy.Args)) copy.Args = ArgsForFamily(cfg, copy.Family);
+                        items.Add(copy);
+                    }
+                    else missing.Add(c.FileName);
+                }
+                if (missing.Count > 0)
+                {
+                    FailCli(6, "本机 Drivers 文件夹缺少以下驱动包: " + string.Join(", ", missing.ToArray()) + "。请先执行 copy 命令复制驱动。");
+                    return;
+                }
+                if (!InstallerCore.IsElevated())
+                {
+                    FailCli(4, "安装驱动需要管理员权限。请以管理员身份运行命令行，或附加 --elevate 参数自动提权。");
+                    return;
+                }
+                _runMode = "InstallOnly";
+                _cancelRequested = false;
+                LockActions();
+                _btnStop.IsEnabled = false;
+                SetStatus("准备安装...", "正在启动本机驱动安装程序（命令行 install）", false);
+                _installWorker.RunWorkerAsync(new RunJob { Mode = "InstallOnly", Items = items });
+            }
+            catch (Exception ex)
+            {
+                FailCli(7, "运行异常: " + ex.Message);
+            }
+        }
+
         private void InstallLocalSelected()
         {
+            if (IsCliMode) return;
             if (_installWorker.IsBusy || _scanWorker.IsBusy) return;
-            AppConfig cfg = AppConfig.Load(_configPath);
+            AppConfig cfg = LoadEffectiveConfig();
             string dir = Environment.ExpandEnvironmentVariables(cfg.LocalDir);
             List<DriverCandidate> items = new List<DriverCandidate>();
             foreach (object o in _lvLocal.SelectedItems)
@@ -1186,7 +1380,7 @@ namespace GPUDriverAutoInstall
             _buildingPlan = true;
             _planChoices.Clear();
             _panelPlan.Children.Clear();
-            AppConfig cfg = AppConfig.Load(_configPath);
+            AppConfig cfg = LoadEffectiveConfig();
             foreach (DetectedGpu g in _gpus)
             {
                 string familyKey = g.Family.StartsWith("Intel", StringComparison.Ordinal) ? "Intel" : g.Family;
@@ -1326,7 +1520,7 @@ namespace GPUDriverAutoInstall
         private void SyncSelection()
         {
             _selected.Clear();
-            AppConfig cfg = AppConfig.Load(_configPath);
+            AppConfig cfg = LoadEffectiveConfig();
             foreach (PlanChoice choice in _planChoices)
             {
                 if (choice.Check.IsChecked != true) continue;
@@ -1348,6 +1542,15 @@ namespace GPUDriverAutoInstall
 
         private void UpdateActionButtons()
         {
+            if (IsCliMode)
+            {
+                // 命令行调用期间界面只展示进度，不允许手动触发或打断流程
+                _btnInstall.IsEnabled = false;
+                _btnCopyOnly.IsEnabled = false;
+                _btnInstallOnly.IsEnabled = false;
+                _btnStop.IsEnabled = false;
+                return;
+            }
             bool busy = _installWorker.IsBusy || _scanWorker.IsBusy;
             _btnInstall.IsEnabled = !busy && _shareAvailable && _selected.Count > 0;
             _btnCopyOnly.IsEnabled = !busy && _shareAvailable && _selected.Count > 0;
@@ -1441,7 +1644,8 @@ namespace GPUDriverAutoInstall
 
         private void StartCopyOnly()
         {
-            AppConfig cfg = AppConfig.Load(_configPath);
+            if (IsCliMode) return;
+            AppConfig cfg = LoadEffectiveConfig();
             string share = Environment.ExpandEnvironmentVariables(cfg.SharePath);
             if (!Directory.Exists(share))
             {
@@ -1467,7 +1671,8 @@ namespace GPUDriverAutoInstall
 
         private void StartInstallOnly()
         {
-            AppConfig cfg = AppConfig.Load(_configPath);
+            if (IsCliMode) return;
+            AppConfig cfg = LoadEffectiveConfig();
             string localDir = Environment.ExpandEnvironmentVariables(cfg.LocalDir);
             List<DriverCandidate> items = new List<DriverCandidate>();
             if (_lvLocal.SelectedItems.Count > 0)
@@ -1528,7 +1733,8 @@ namespace GPUDriverAutoInstall
 
         private void StartInstall(bool autoConfirmed)
         {
-            AppConfig cfg = AppConfig.Load(_configPath);
+            if (IsCliMode) return;
+            AppConfig cfg = LoadEffectiveConfig();
             string share = Environment.ExpandEnvironmentVariables(cfg.SharePath);
             if (!Directory.Exists(share))
             {
@@ -1588,7 +1794,7 @@ namespace GPUDriverAutoInstall
         private void InstallWorker_DoWork(object sender, DoWorkEventArgs e)
         {
             BackgroundWorker worker = (BackgroundWorker)sender;
-            AppConfig cfg = AppConfig.Load(_configPath);
+            AppConfig cfg = LoadEffectiveConfig();
             string localDir = Environment.ExpandEnvironmentVariables(cfg.LocalDir);
             Directory.CreateDirectory(localDir);
             string logFile = InstallerCore.GetLocalLogPath(cfg);
@@ -1601,7 +1807,7 @@ namespace GPUDriverAutoInstall
             _lastLoggedPct = -1;
 
             log("================================================================");
-            log("GPU 驱动自动安装程序 v" + Version + " [WPF 图形界面]");
+            log("GPU 驱动自动安装程序 v" + Version + (_cli != null ? " [WPF 图形界面 · 命令行 " + _cli.Mode + "]" : " [WPF 图形界面]"));
             log("时间: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " | 管理员: " + InstallerCore.IsElevated());
             log("模式: " + (isLocalFile ? "单独安装本机驱动" : job.Mode == "CopyOnly" ? "仅复制驱动" : job.Mode == "InstallOnly" ? "仅安装驱动" : "复制并安装"));
             log("共享目录: " + cfg.SharePath);
@@ -1713,6 +1919,35 @@ namespace GPUDriverAutoInstall
             _progress.Value = 0;
             bool copyOnly = _runMode == "CopyOnly";
             string okTitle = copyOnly ? "复制完成" : "安装完成";
+            if (IsCliMode)
+            {
+                // 命令行模式：与正常界面相同的状态栏/日志展示，但不弹确认框，结束后自动关闭并返回退出码
+                if (e.Error != null)
+                {
+                    PopulateLocalDrivers();
+                    FailCli(7, "操作过程发生异常: " + e.Error.Message);
+                }
+                else
+                {
+                    int failures = (int)(e.Result ?? 0);
+                    if (failures == 0)
+                    {
+                        _progress.Value = 100;
+                        SetStatus(okTitle, copyOnly
+                            ? "驱动包已复制到本机 Drivers 文件夹，尚未安装"
+                            : "所有选中的驱动均已成功安装，如提示请重启计算机", false);
+                        PopulateLocalDrivers();
+                        FinishCliSoon(0);
+                    }
+                    else
+                    {
+                        SetStatus(copyOnly ? "复制部分失败" : "安装部分失败", failures + " 项失败，请查看实时日志了解详情", true);
+                        PopulateLocalDrivers();
+                        FinishCliSoon(1);
+                    }
+                }
+                return;
+            }
             if (e.Error != null)
             {
                 SetStatus(copyOnly ? "复制失败" : "安装失败", e.Error.Message, true);
