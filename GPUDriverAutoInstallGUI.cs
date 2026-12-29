@@ -238,6 +238,14 @@ namespace GPUDriverAutoInstall
             if (CliCommands.TryParse(args, out parsedCli) && CliCommands.IsWindowMode(parsedCli))
                 _cli = parsedCli;
 
+            if (IsCliMode)
+            {
+                // 命令行调用：最小化启动且不激活，避免弹出前台窗口或抢占用户焦点
+                WindowState = WindowState.Minimized;
+                ShowActivated = false;
+                ShowInTaskbar = false;
+            }
+
             Title = "显卡驱动安装助手";
             Width = Math.Min(1480, Math.Max(1120, SystemParameters.WorkArea.Width - 120));
             Height = Math.Min(940, Math.Max(760, SystemParameters.WorkArea.Height - 80));
@@ -263,6 +271,22 @@ namespace GPUDriverAutoInstall
             SetStatus("就绪", IsCliMode
                 ? "命令行 " + _cli.Mode + "：正在检测显卡与共享目录..."
                 : "正在检测显卡与共享目录...", false);
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            if (!IsCliMode) return;
+            try
+            {
+                IntPtr h = new WindowInteropHelper(this).Handle;
+                // SW_SHOWMINNOACTIVE = 7：最小化且不激活，防止创建瞬间抢占焦点
+                if (h != IntPtr.Zero) ShowWindow(h, 7);
+            }
+            catch { }
         }
 
         private void LoadAppIcon()
